@@ -1,29 +1,27 @@
-APP     := dictation-overlay
-SRC     := overlay.c
+APP1    := dictation-overlay
+APP2    := transcribe-overlay
+SRC1    := overlay.c
+SRC2    := transcribe_overlay.c
 CC      := gcc
 
 CFLAGS  := -Wall -Wextra -O2
-CFLAGS  += $(shell pkg-config --cflags gtk+-3.0 gtk-layer-shell-0)
-LDFLAGS := $(shell pkg-config --libs gtk+-3.0 gtk-layer-shell-0) -lm
+# Add libpulse-simple and libpulse for the main overlay
+CFLAGS  += $(shell pkg-config --cflags gtk+-3.0 gtk-layer-shell-0 libpulse-simple)
+LDFLAGS := $(shell pkg-config --libs gtk+-3.0 gtk-layer-shell-0 libpulse-simple) -lm
 
 .PHONY: all debug clean install uninstall
 
-all: release
+all: $(APP1) $(APP2)
 
-release:
-	$(CC) $(SRC) -o $(APP) $(CFLAGS) $(LDFLAGS)
+$(APP1): $(SRC1)
+	$(CC) $(SRC1) -o $(APP1) $(CFLAGS) $(LDFLAGS)
+
+$(APP2): $(SRC2)
+	$(CC) $(SRC2) -o $(APP2) $(CFLAGS) $(LDFLAGS)
 
 debug:
-	$(CC) $(SRC) -o $(APP) \
-		-Wall -Wextra -g -O0 \
-		$(shell pkg-config --cflags gtk+-3.0 gtk-layer-shell-0) \
-		$(shell pkg-config --libs gtk+-3.0 gtk-layer-shell-0) -lm
-
-install:
-	install -Dm755 $(APP) $(DESTDIR)/usr/local/bin/$(APP)
-
-uninstall:
-	rm -f $(DESTDIR)/usr/local/bin/$(APP)
+	$(CC) $(SRC1) -o $(APP1) -Wall -Wextra -g -O0 $(CFLAGS) $(LDFLAGS)
+	$(CC) $(SRC2) -o $(APP2) -Wall -Wextra -g -O0 $(CFLAGS) $(LDFLAGS)
 
 clean:
-	rm -f $(APP)
+	rm -f $(APP1) $(APP2)

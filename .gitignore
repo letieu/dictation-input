@@ -1,0 +1,17 @@
+# Binaries
+dictation-overlay
+transcribe-overlay
+
+# Objects and Libraries
+*.o
+*.so
+*.a
+
+# Logs and Temp
+*.log
+/tmp/dictation*
+
+# Editor backups
+*.swp
+*~
+.DS_Store
