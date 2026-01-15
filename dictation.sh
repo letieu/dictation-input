@@ -11,8 +11,8 @@ OVERLAY_PID="/tmp/dictation-overlay.pid"
 RECORD_APP="$HOME/code/personal/dictation-overlay/dictation-overlay"
 TRANSCRIBE_APP="$HOME/code/personal/dictation-overlay/transcribe-overlay"
 
-WHISPER="/usr/local/bin/whisper-cpp"
-MODEL="$HOME/.whisper/models/ggml-base-q5_1.bin"
+WHISPER="$HOME/.whisper/build/bin/whisper-cli"
+MODEL="$HOME/.whisper/models/ggml-base.en-q5_1.bin"
 export LD_LIBRARY_PATH="$HOME/.local/lib:$LD_LIBRARY_PATH"
 
 notify() {
