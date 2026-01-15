@@ -42,7 +42,7 @@ static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
     double cx = width / 2.0;
     double cy = height / 2.0;
     double min_dim = MIN(width, height);
-    double base_radius = min_dim * 0.25;
+    double base_radius = min_dim * 0.2; // Reduced from 0.25 to prevent clipping
 
     // Clear background with transparency
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
     win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_decorated(GTK_WINDOW(win), FALSE);
     // CRITICAL: Use set_size_request to force the layer shell to give us space
-    gtk_widget_set_size_request(win, 300, 300); 
+    gtk_widget_set_size_request(win, 400, 400); 
     gtk_widget_set_app_paintable(win, TRUE);
 
     /* visual setup for transparency */
