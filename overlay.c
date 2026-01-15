@@ -16,6 +16,11 @@ static double current_amplitude = 0.0;
 static pthread_t audio_thread;
 static gboolean keep_running = TRUE;
 
+// Audio buffer for waveform history
+#define WAVE_HISTORY 64
+static double wave_history[WAVE_HISTORY] = {0};
+static int wave_index = 0;
+
 /* clean exit */
 static void handle_signal(int sig) {
     (void)sig;
@@ -33,13 +38,12 @@ static void* audio_capture_loop(void* arg) {
         .channels = 1
     };
 
-    // Low latency configuration
     static const pa_buffer_attr ba = {
         .maxlength = (uint32_t) -1,
         .tlength = (uint32_t) -1,
         .prebuf = (uint32_t) -1,
         .minreq = (uint32_t) -1,
-        .fragsize = 384 // ~8.7ms latency (very fast updates)
+        .fragsize = 384
     };
 
     int error;
@@ -50,9 +54,8 @@ static void* audio_capture_loop(void* arg) {
         return NULL;
     }
 
-    // Small buffer matching the fragsize for minimum blocking
     int16_t buf[384]; 
-    double max_seen = 0.1; // Baseline for AGC
+    double max_seen = 0.1;
 
     while (keep_running) {
         if (pa_simple_read(s, buf, sizeof(buf), &error) < 0) {
@@ -60,7 +63,6 @@ static void* audio_capture_loop(void* arg) {
             break;
         }
 
-        // Calculate RMS amplitude
         double sum = 0.0;
         for (size_t i = 0; i < sizeof(buf)/sizeof(int16_t); i++) {
             double sample = (double)buf[i] / 32768.0;
@@ -68,24 +70,24 @@ static void* audio_capture_loop(void* arg) {
         }
         double rms = sqrt(sum / (sizeof(buf)/sizeof(int16_t)));
         
-        // --- AGC Logic ---
-        max_seen *= 0.995; // Decay adaptation
+        max_seen *= 0.995;
         if (rms > max_seen) max_seen = rms;
         if (max_seen < 0.01) max_seen = 0.01;
 
         double level = (rms / max_seen);
-        level = pow(level, 0.7) * 1.5; // Non-linear boost
+        level = pow(level, 0.7) * 1.5;
 
-        // Base sensitivity
         double final_level = rms * 20.0; 
-        
-        // Blend
         double result = (level * 0.7) + (final_level * 0.3);
 
         if (result > 1.0) result = 1.0;
         if (result < 0.0) result = 0.0;
 
         target_amplitude = result;
+        
+        // Store in history
+        wave_history[wave_index] = result;
+        wave_index = (wave_index + 1) % WAVE_HISTORY;
     }
 
     pa_simple_free(s);
@@ -95,34 +97,19 @@ static void* audio_capture_loop(void* arg) {
 /* smooth animation loop */
 static gboolean animate(gpointer data) {
     (void)data;
-    global_time += 0.05 + (current_amplitude * 0.1); 
+    global_time += 0.05;
 
-    // --- Fast Attack / Slow Decay ---
-    // This removes the "lag" feeling by reacting instantly to volume increases
     if (target_amplitude > current_amplitude) {
-        // Attack: 0.7 (Very fast jump)
-        current_amplitude += (target_amplitude - current_amplitude) * 0.7;
+        current_amplitude += (target_amplitude - current_amplitude) * 0.85;
     } else {
-        // Decay: 0.2 (Smooth falloff)
-        current_amplitude += (target_amplitude - current_amplitude) * 0.2;
+        current_amplitude += (target_amplitude - current_amplitude) * 0.18;
     }
 
     gtk_widget_queue_draw(win);
     return TRUE;
 }
 
-/* helper to draw a glowing orb */
-static void draw_orb(cairo_t *cr, double x, double y, double r, double red, double green, double blue, double alpha) {
-    cairo_pattern_t *pat = cairo_pattern_create_radial(x, y, 0, x, y, r);
-    cairo_pattern_add_color_stop_rgba(pat, 0.0, red, green, blue, alpha);
-    cairo_pattern_add_color_stop_rgba(pat, 1.0, red, green, blue, 0.0);
-    cairo_set_source(cr, pat);
-    cairo_arc(cr, x, y, r, 0, 2 * M_PI);
-    cairo_fill(cr);
-    cairo_pattern_destroy(pat);
-}
-
-/* draw the recording animation */
+/* draw the waveform visualization */
 static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
     (void)data;
     GtkAllocation allocation;
@@ -131,10 +118,6 @@ static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
     int height = allocation.height;
     double cx = width / 2.0;
     double cy = height / 2.0;
-    double min_dim = MIN(width, height);
-    
-    // Dynamic base radius based on volume
-    double base_radius = min_dim * (0.15 + current_amplitude * 0.15);
 
     // Clear background
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
@@ -143,28 +126,65 @@ static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
 
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
-    // --- RECORDING ANIMATION (Siri Orbs) ---
-    double movement_scale = 1.0 + current_amplitude * 1.5;
-
-    // 1. Cyan Layer
-    double off_x1 = cos(global_time * 1.3) * (base_radius * 0.5 * movement_scale);
-    double off_y1 = sin(global_time * 1.1) * (base_radius * 0.5 * movement_scale);
-    draw_orb(cr, cx + off_x1, cy + off_y1, base_radius * 1.8, 0.0, 0.8, 1.0, 0.4);
-
-    // 2. Purple/Pink Layer
-    double off_x2 = cos(global_time * 0.9 + M_PI) * (base_radius * 0.6 * movement_scale);
-    double off_y2 = sin(global_time * 1.2 + M_PI) * (base_radius * 0.6 * movement_scale);
-    draw_orb(cr, cx + off_x2, cy + off_y2, base_radius * 1.6, 0.9, 0.1, 1.0, 0.4);
-
-    // 3. Deep Blue Layer
-    double off_x3 = cos(global_time * 0.5) * (base_radius * 0.3 * movement_scale);
-    double off_y3 = sin(global_time * 0.7) * (base_radius * 0.3 * movement_scale);
-    draw_orb(cr, cx + off_x3, cy + off_y3, base_radius * 2.0, 0.1, 0.3, 1.0, 0.3);
-
-    // 4. Core (Pulses heavily with voice)
-    double pulse = (sin(global_time * 2.5) + 1.0) / 2.0; 
-    double core_r = base_radius * (0.7 + pulse * 0.2 + current_amplitude * 0.3);
-    draw_orb(cr, cx, cy, core_r, 1.0, 1.0, 1.0, 0.7 + current_amplitude * 0.3);
+    // --- SOUNDWAVE VISUALIZATION ---
+    
+    int num_bars = 32;
+    double bar_spacing = width * 0.8 / num_bars;
+    double start_x = cx - (num_bars * bar_spacing) / 2.0;
+    double max_height = height * 0.6;
+    
+    // Draw bars from center outward
+    for (int i = 0; i < num_bars; i++) {
+        // Get amplitude from history (mirror from center)
+        int center_offset = abs(i - num_bars / 2);
+        int history_idx = (wave_index - center_offset - 1 + WAVE_HISTORY) % WAVE_HISTORY;
+        double amplitude = wave_history[history_idx];
+        
+        // Add some movement
+        double wave_offset = sin(global_time * 2.0 + i * 0.3) * 0.15;
+        amplitude = amplitude * (1.0 + wave_offset);
+        
+        // Bar dimensions
+        double bar_height = (amplitude * max_height) + (max_height * 0.05); // minimum height
+        double bar_width = bar_spacing * 0.7;
+        double x = start_x + i * bar_spacing;
+        double y = cy - bar_height / 2.0;
+        
+        // Color gradient based on position and amplitude
+        double pos_ratio = (double)i / num_bars;
+        double hue_r = 0.2 + pos_ratio * 0.5 + amplitude * 0.3;
+        double hue_g = 0.5 + sin(pos_ratio * M_PI) * 0.3;
+        double hue_b = 1.0 - pos_ratio * 0.3;
+        double alpha = 0.7 + amplitude * 0.3;
+        
+        // Draw bar with rounded caps
+        cairo_set_source_rgba(cr, hue_r, hue_g, hue_b, alpha);
+        cairo_set_line_width(cr, bar_width);
+        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+        
+        cairo_move_to(cr, x, cy - bar_height / 2.0);
+        cairo_line_to(cr, x, cy + bar_height / 2.0);
+        cairo_stroke(cr);
+        
+        // Add glow effect for active bars
+        if (amplitude > 0.3) {
+            cairo_set_source_rgba(cr, hue_r, hue_g, hue_b, (amplitude - 0.3) * 0.4);
+            cairo_set_line_width(cr, bar_width * 2.0);
+            cairo_move_to(cr, x, cy - bar_height / 2.0);
+            cairo_line_to(cr, x, cy + bar_height / 2.0);
+            cairo_stroke(cr);
+        }
+    }
+    
+    // Optional: Add central glow when speaking
+    if (current_amplitude > 0.2) {
+        cairo_pattern_t *pat = cairo_pattern_create_radial(cx, cy, 0, cx, cy, 80);
+        cairo_pattern_add_color_stop_rgba(pat, 0.0, 0.4, 0.7, 1.0, (current_amplitude - 0.2) * 0.3);
+        cairo_pattern_add_color_stop_rgba(pat, 1.0, 0.4, 0.7, 1.0, 0.0);
+        cairo_set_source(cr, pat);
+        cairo_paint(cr);
+        cairo_pattern_destroy(pat);
+    }
 
     return FALSE;
 }
@@ -174,7 +194,7 @@ int main(int argc, char **argv) {
 
     win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_decorated(GTK_WINDOW(win), FALSE);
-    gtk_widget_set_size_request(win, 400, 400); 
+    gtk_widget_set_size_request(win, 400, 200); 
     gtk_widget_set_app_paintable(win, TRUE);
 
     GdkScreen *screen = gtk_widget_get_screen(win);
