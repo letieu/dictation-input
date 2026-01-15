@@ -112,7 +112,7 @@ case "$1" in
       -f "$AUDIO" \
       -otxt \
       -of /tmp/dictation \
-      -l auto \
+      -l en \
       --no-timestamps
     set -e
 
