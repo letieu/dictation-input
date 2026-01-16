@@ -15,13 +15,6 @@ WHISPER="$HOME/.whisper/build/bin/whisper-cli"
 MODEL="$HOME/.whisper/models/ggml-base.en-q5_1.bin"
 export LD_LIBRARY_PATH="$HOME/.local/lib:$LD_LIBRARY_PATH"
 
-notify() {
-  notify-send \
-    -a "Dictation" \
-    -t 1200 \
-    "$1"
-}
-
 stop_process() {
     local pid_file="$1"
     local name="$2"
@@ -73,7 +66,6 @@ case "$1" in
         echo $! > "$OVERLAY_PID"
     fi
 
-    notify "🎙 Recording… (release to transcribe)"
     pw-record "$AUDIO" --channels 1 --rate 16000 &
     echo $! > "$PID"
 
@@ -96,12 +88,10 @@ case "$1" in
         echo $! > "$OVERLAY_PID"
     fi
 
-    notify "🧠 Transcribing…"
     sync
 
     if [ ! -f "$AUDIO" ]; then
         stop_process "$OVERLAY_PID" "Overlay"
-        notify "❌ Error: Audio file missing"
         exit 1
     fi
 
@@ -121,9 +111,6 @@ case "$1" in
 
     if [[ -s "$TEXT" ]]; then
       wtype "$(cat "$TEXT")"
-      notify "✅ Dictation inserted"
-    else
-      notify "⚠️ No speech detected"
     fi
     ;;
 esac
