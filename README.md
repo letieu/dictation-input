@@ -4,8 +4,9 @@ A beautiful, high-performance, Siri-like voice dictation overlay for Linux (Wayl
 
 This project provides a visual feedback layer for your voice dictation workflow. It features a fluid, audio-reactive glowing orb animation while recording, and a minimal pulsing indicator while transcribing.
 
-![Demo](https://via.placeholder.com/800x400?text=Dictation+Overlay+Demo)
-*(You can add a screenshot or GIF here later)*
+
+https://github.com/user-attachments/assets/209673d4-4012-430f-9c8c-937c5c3d8f9f
+
 
 ## Features
 
